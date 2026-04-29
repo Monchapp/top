@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   1. DARK MODE — class strategy (.dark on <html>)
+   ───────────────────────────────────────────────────────────────────────────── */
+@variant dark (&:is(.dark, .dark *));
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   2. DESIGN TOKENS — dark theme as default
+      Semantic categories: surface · border · foreground · primary · status
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+
+  /* Surface — background layers (from deepest to highest elevation) */
+  --surface:           #030712; /* App shell background              */
+  --surface-raised:    #111827; /* Cards, panels                     */
+  --surface-overlay:   #1f2937; /* Active/selected states, modals    */
+  --surface-subtle:    #374151; /* Hover highlights                  */
+
+  /* Border */
+  --border:            #1f2937; /* Default dividers                  */
+  --border-strong:     #374151; /* Form outlines, stronger dividers  */
+
+  /* Foreground / Text */
+  --foreground:        #f9fafb; /* Primary text                      */
+  --foreground-muted:  #9ca3af; /* Secondary text, icons             */
+  --foreground-subtle: #6b7280; /* Placeholders, tertiary            */
+
+  /* Brand — primary action color */
+  --primary:           #f97316;
+  --primary-fg:        #ffffff;
+
+  /* Semantic status — intentionally fixed across themes */
+  --success:           #22c55e;
+  --success-fg:        #ffffff;
+  --warning:           #f59e0b;
+  --warning-fg:        #ffffff;
+  --destructive:       #dc2626;
+  --destructive-fg:    #ffffff;
+  --info:              #3b82f6;
+  --info-fg:           #ffffff;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   3. LIGHT MODE — override only the tokens that change
+   ───────────────────────────────────────────────────────────────────────────── */
+html.light {
+  color-scheme: light;
+
+  --surface:           #f9fafb;
+  --surface-raised:    #f3f4f6;
+  --surface-overlay:   #e5e7eb;
+  --surface-subtle:    #d1d5db;
+
+  --border:            #e5e7eb;
+  --border-strong:     #d1d5db;
+
+  --foreground:        #030712;
+  --foreground-muted:  #374151;
+  --foreground-subtle: #6b7280;
+
+  /* Force dark text on any element using text-white in light mode */
+  & [class~="text-white"] { color: var(--foreground) !important; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   4. TAILWIND TOKEN REGISTRATION
+      @theme inline → generates bg-*, text-*, border-* utilities that
+      reference CSS variables at runtime (required for theme switching).
+   ───────────────────────────────────────────────────────────────────────────── */
+@theme inline {
+  /* Surface */
+  --color-surface:           var(--surface);
+  --color-surface-raised:    var(--surface-raised);
+  --color-surface-overlay:   var(--surface-overlay);
+  --color-surface-subtle:    var(--surface-subtle);
+
+  /* Border */
+  --color-border:            var(--border);
+  --color-border-strong:     var(--border-strong);
+
+  /* Foreground */
+  --color-foreground:        var(--foreground);
+  --color-foreground-muted:  var(--foreground-muted);
+  --color-foreground-subtle: var(--foreground-subtle);
+
+  /* Brand */
+  --color-primary:           var(--primary);
+  --color-primary-fg:        var(--primary-fg);
+
+  /* Status */
+  --color-success:           var(--success);
+  --color-success-fg:        var(--success-fg);
+  --color-warning:           var(--warning);
+  --color-warning-fg:        var(--warning-fg);
+  --color-destructive:       var(--destructive);
+  --color-destructive-fg:    var(--destructive-fg);
+  --color-info:              var(--info);
+  --color-info-fg:           var(--info-fg);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   5. GRAY SCALE FALLBACK — light mode inversion for unmigrated components
+      Remove once all page-level components use semantic tokens.
+   ───────────────────────────────────────────────────────────────────────────── */
+html.light {
+  --color-gray-950: #f9fafb;
+  --color-gray-900: #f3f4f6;
+  --color-gray-800: #e5e7eb;
+  --color-gray-700: #d1d5db;
+  --color-gray-600: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-400: #4b5563;
+  --color-gray-300: #374151;
+  --color-gray-200: #1f2937;
+  --color-gray-100: #111827;
+  --color-gray-50:  #030712;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   6. BASE STYLES
+   ───────────────────────────────────────────────────────────────────────────── */
+html {
+  font-size: 1.1em;
+}
+
+body {
+  background-color: var(--surface);
+  color: var(--foreground);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   7. UTILITIES
+   ───────────────────────────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #1f2937 0%, #374151 40%, #4b5563 50%, #374151 60%, #1f2937 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+html.light .skeleton-shimmer {
+  background: linear-gradient(90deg, #e5e7eb 0%, #f3f4f6 40%, #ffffff 50%, #f3f4f6 60%, #e5e7eb 100%);
+  background-size: 200% 100%;
+}
+
+/* ── Tienda pública: siempre usa escala de grises estándar (no invertida) ── */
+.tienda-publica {
+  --color-gray-50:  #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+  --color-gray-950: #030712;
+  --color-white: #ffffff;
+  color: #111827;
+  & input, & textarea, & select { color: #111827; }
+  & input::placeholder, & textarea::placeholder { color: #9ca3af; }
+  & [class~="text-white"] { color: #ffffff !important; }
+}

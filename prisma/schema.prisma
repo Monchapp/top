@@ -1,0 +1,1241 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── AUTH & TENANCY ─────────────────────────────────────────────────────────
+
+model User {
+  id         String   @id @default(cuid())
+  supabaseId String   @unique
+  email      String   @unique
+  name       String?
+  avatarUrl  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  restaurants Restaurant[]
+}
+
+model Restaurant {
+  id       String @id @default(cuid())
+  ownerId  String
+  owner    User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  name           String
+  slug           String  @unique
+  phone          String?
+  address        String?
+  currency       String  @default("CRC")
+  timezone       String  @default("America/Costa_Rica")
+  logoUrl        String?
+  welcomeMessage String?
+  menuLink       String?
+
+  codigoDescuento     String? @default("1221")
+
+  isActive            Boolean @default(true)
+  onboardingCompleted Boolean @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  categories         MenuCategory[]
+  menuItemTags       MenuItemTag[]
+  tables             RestaurantTable[]
+  salones            Salon[]
+  agentConfig        AgentConfig?
+  paymentMethods     PaymentMethod[]
+  n8nConnection      N8nConnection?
+  generatedWorkflows GeneratedWorkflow[]
+
+  // Back-of-house modules
+  departamentos      Departamento[]
+  productos          Producto[]
+  proveedores        Proveedor[]
+  facturasCompra     FacturaCompra[]
+  ventas             Venta[]
+  traslados          Traslado[]
+  sesionesCaja       SesionCaja[]
+
+  // POS modules
+  clientes           Cliente[]
+  zonasDelivery      ZonaDelivery[]
+  repartidores       Repartidor[]
+  pedidos            Pedido[]
+
+  // RRHH & Time Attendance
+  empleados          Empleado[]
+  rolesEmpleado      RolEmpleado[]
+  tarifasPago        TarifaPago[]
+  registrosTiempo    RegistroTiempo[]
+  cierresNomina      CierreNomina[]
+  horarios           Horario[] @relation("HorariosRestaurant")
+
+  // Fichas técnicas
+  fichasTecnicas     FichaTecnica[]
+
+  // Tienda online
+  tiendaConfig       TiendaConfig?
+
+  // Modificadores (nuevo sistema de grupos)
+  modificadorGrupos  ModificadorGrupo[]
+
+  @@index([ownerId])
+}
+
+// ─── MENU ───────────────────────────────────────────────────────────────────
+
+model MenuCategory {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  sortOrder   Int     @default(0)
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items  MenuItem[]
+  extras MenuExtra[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId])
+}
+
+model MenuItem {
+  id         String       @id @default(cuid())
+  categoryId String
+  category   MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  itemExtras    MenuItemExtra[]
+  extraGroups   MenuExtraGroup[]
+  pedidoItems   PedidoItem[]
+  fichaTecnica  FichaTecnica?
+  tags          MenuItemTagAssignment[]
+  modificadorGrupos  MenuItemModificadorGrupo[]
+
+  @@index([categoryId])
+}
+
+model MenuExtra {
+  id         String       @id @default(cuid())
+  categoryId String
+  category   MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  name      String
+  price     Decimal  @default(0) @db.Decimal(10, 2)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Grupo opcional para validación de obligatorios en POS
+  groupId  String?
+  group    MenuExtraGroup? @relation(fields: [groupId], references: [id])
+
+  itemExtras       MenuItemExtra[]
+  pedidoItemExtras PedidoItemExtra[]
+  tags             MenuExtraTagAssignment[]
+
+  @@index([categoryId])
+  @@index([groupId])
+}
+
+model MenuItemExtra {
+  id          String    @id @default(cuid())
+  menuItemId  String
+  menuItem    MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuExtraId String
+  menuExtra   MenuExtra @relation(fields: [menuExtraId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([menuItemId, menuExtraId])
+  @@index([menuItemId])
+  @@index([menuExtraId])
+}
+
+// ─── MENU ITEM TAGS ──────────────────────────────────────────────────────────
+
+model MenuItemTag {
+  id           String     @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre String
+  emoji  String @default("")
+  color  String @default("gray") // red | orange | yellow | green | teal | blue | purple | gray
+  orden  Int    @default(0)
+
+  items      MenuItemTagAssignment[]
+  extraTags  MenuExtraTagAssignment[]
+
+  @@unique([restaurantId, nombre])
+  @@index([restaurantId])
+}
+
+model MenuItemTagAssignment {
+  id         String      @id @default(uuid())
+  menuItemId String
+  menuItem   MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  tagId      String
+  tag        MenuItemTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, tagId])
+  @@index([menuItemId])
+  @@index([tagId])
+}
+
+model MenuExtraTagAssignment {
+  id          String      @id @default(uuid())
+  menuExtraId String
+  menuExtra   MenuExtra   @relation(fields: [menuExtraId], references: [id], onDelete: Cascade)
+  tagId       String
+  tag         MenuItemTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([menuExtraId, tagId])
+  @@index([menuExtraId])
+  @@index([tagId])
+}
+
+// ─── MESAS ──────────────────────────────────────────────────────────────────
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OUT_OF_SERVICE
+}
+
+model RestaurantTable {
+  id           String      @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  number    Int
+  capacity  Int         @default(4)
+  status    TableStatus @default(AVAILABLE)
+  zone      String?
+  posX      Int?
+  posY      Int?
+  salonId   String?
+  salon     Salon?      @relation(fields: [salonId], references: [id], onDelete: SetNull)
+  forma     String      @default("CUADRADA")
+  ancho     Int         @default(2)
+  alto      Int         @default(2)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  pedidos Pedido[]
+
+  @@unique([restaurantId, number])
+  @@index([restaurantId])
+}
+
+model Salon {
+  id           String            @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre    String
+  orden     Int               @default(0)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  tables RestaurantTable[]
+
+  @@index([restaurantId])
+}
+
+// ─── AGENTE WHATSAPP ────────────────────────────────────────────────────────
+
+enum AgentTone {
+  CASUAL
+  FORMAL
+  FRIENDLY
+}
+
+enum DeliveryMode {
+  EXPRESS_ONLY
+  PICKUP_ONLY
+  BOTH
+}
+
+model AgentConfig {
+  id           String     @id @default(cuid())
+  restaurantId String     @unique
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  agentName      String       @default("Asistente")
+  tone           AgentTone    @default(FRIENDLY)
+  deliveryMode   DeliveryMode @default(BOTH)
+  coverageZone   String?
+  pickupAddress  String?
+  businessHours  Json?
+  sinpePhone     String?
+  sinpeOwnerName String?
+  aiModel        String       @default("gpt-4.1-mini")
+  customRules    String?      @db.Text
+  welcomeMessage String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── METODOS DE PAGO ────────────────────────────────────────────────────────
+
+enum PaymentType {
+  SINPE
+  CASH
+  CARD
+  TRANSFER
+}
+
+model PaymentMethod {
+  id           String      @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  type         PaymentType
+  isActive     Boolean @default(true)
+  label        String?
+  instructions String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([restaurantId, type])
+  @@index([restaurantId])
+}
+
+// ─── N8N CONNECTION ─────────────────────────────────────────────────────────
+
+model N8nConnection {
+  id           String     @id @default(cuid())
+  restaurantId String     @unique
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  baseUrl        String
+  apiKey         String
+  workflowId     String?
+  workflowActive Boolean  @default(false)
+  lastSyncAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── BACK-OF-HOUSE: INVENTARIO, COMPRAS, VENTAS, TRASLADOS ─────────────────
+
+enum TipoDepartamento {
+  BODEGA
+  COCINA
+  BAR
+  CUSTOM
+}
+
+model Departamento {
+  id           String             @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre       String
+  tipo         TipoDepartamento   @default(CUSTOM)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  deletedAt    DateTime?
+  syncedAt     DateTime?
+
+  stock            StockDepartamento[]
+  trasladosOrigen  Traslado[]            @relation("TrasladoOrigen")
+  trasladosDestino Traslado[]            @relation("TrasladoDestino")
+  ventas           Venta[]
+  fichasTecnicas   FichaTecnica[]
+
+  // RRHH — este departamento actúa como Centro de Costo
+  registrosTiempo  RegistroTiempo[]
+  lineasNomina     CierreNominaEmpleado[]
+
+  @@index([restaurantId])
+}
+
+enum TipoProducto {
+  INSUMO
+  PRODUCTO
+  AMBOS
+}
+
+model Producto {
+  id           String       @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre            String
+  unidad            String       // kg, L, unidad, botella, caja  (legacy — mantener para compatibilidad)
+  tipo              TipoProducto @default(INSUMO)
+  categoria         String?
+  stockMinimo       Float        @default(0)
+  costoUltimo       Float?   // precio de la última compra registrada
+  costoPromedio     Float?   // promedio de las últimas 5 compras (recalculado al guardar facturas)
+
+  // ─── Sistema de doble unidad (compra vs. receta) ──────────────
+  unidadCompra      String  @default("kg")    // kg, unidad, galon, litro, caja
+  unidadReceta      String  @default("gramo") // gramo, ml, oz, unidad, mitad, cuarto
+  factorConversion  Float   @default(1000)    // cuántas unidadReceta hay en 1 unidadCompra
+  // Ej: 1 kg = 1000 g → factor 1000 | 1 galón = 128 oz → factor 128
+
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
+  syncedAt     DateTime?
+
+  stock              StockDepartamento[]
+  facturaItems       FacturaCompraItem[]
+  ventaItems         VentaItem[]
+  trasladoItems      TrasladoItem[]
+  fichasIngredientes FichaTecnicaIngrediente[]
+
+  @@index([restaurantId])
+}
+
+model Proveedor {
+  id           String     @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre        String
+  telefono      String?
+  email         String?
+  rfc           String?
+  notas         String?
+  diasCredito   Int       @default(0)   // días de plazo para pago
+  limiteCredito Float     @default(0)   // límite máximo de crédito
+  saldoActual   Float     @default(0)   // deuda vigente con el proveedor
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  syncedAt      DateTime?
+
+  facturas      FacturaCompra[]
+
+  @@index([restaurantId])
+}
+
+model StockDepartamento {
+  id             String       @id @default(uuid())
+  departamentoId String
+  departamento   Departamento @relation(fields: [departamentoId], references: [id], onDelete: Cascade)
+  productoId     String
+  producto       Producto     @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  cantidad       Float        @default(0)
+  updatedAt      DateTime     @updatedAt
+  syncedAt       DateTime?
+
+  @@unique([departamentoId, productoId])
+  @@index([departamentoId])
+  @@index([productoId])
+}
+
+enum CondicionPago {
+  CONTADO
+  CREDITO
+}
+
+enum EstadoFactura {
+  PENDIENTE
+  PAGADA
+  CANCELADA
+  VENCIDA
+}
+
+model FacturaCompra {
+  id           String        @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  proveedorId  String
+  proveedor    Proveedor     @relation(fields: [proveedorId], references: [id])
+
+  folio            String?
+  fecha            DateTime
+  condicion        CondicionPago  @default(CONTADO)
+  fechaVencimiento DateTime?      // calculada: fecha + proveedor.diasCredito
+  subtotal         Float
+  iva              Float          @default(0)
+  total            Float
+  estado           EstadoFactura  @default(PENDIENTE)
+  metodoPago       String?        // EFECTIVO | TARJETA | SINPE | TRANSFERENCIA
+  comprobante      String?        // número de comprobante (tarjeta / SINPE)
+  notas            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+  syncedAt         DateTime?
+
+  items            FacturaCompraItem[]
+
+  @@index([restaurantId])
+  @@index([proveedorId])
+  @@index([fecha])
+}
+
+model FacturaCompraItem {
+  id          String        @id @default(uuid())
+  facturaId   String
+  factura     FacturaCompra @relation(fields: [facturaId], references: [id], onDelete: Cascade)
+  productoId  String
+  producto    Producto      @relation(fields: [productoId], references: [id])
+
+  cantidad    Float
+  precioUnit  Float
+  total       Float
+
+  @@index([facturaId])
+  @@index([productoId])
+}
+
+model Venta {
+  id             String        @id @default(uuid())
+  restaurantId   String
+  restaurant     Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  departamentoId String?
+  departamento   Departamento? @relation(fields: [departamentoId], references: [id])
+
+  fecha          DateTime
+  turno          String?
+  totalEfectivo  Float         @default(0)
+  totalTarjeta   Float         @default(0)
+  totalSinpe     Float         @default(0)
+  totalOtros     Float         @default(0)
+  total          Float
+  notas          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  syncedAt       DateTime?
+
+  items          VentaItem[]
+
+  @@index([restaurantId])
+  @@index([fecha])
+}
+
+model VentaItem {
+  id          String   @id @default(uuid())
+  ventaId     String
+  venta       Venta    @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  productoId  String?
+  producto    Producto? @relation(fields: [productoId], references: [id])
+  menuItemId  String?
+
+  nombre      String
+  cantidad    Float
+  precio      Float
+  total       Float
+
+  @@index([ventaId])
+}
+
+enum EstadoTraslado {
+  PENDIENTE
+  COMPLETADO
+  CANCELADO
+}
+
+model Traslado {
+  id           String         @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  origenId     String
+  origen       Departamento   @relation("TrasladoOrigen", fields: [origenId], references: [id])
+  destinoId    String
+  destino      Departamento   @relation("TrasladoDestino", fields: [destinoId], references: [id])
+
+  fecha        DateTime
+  estado       EstadoTraslado @default(PENDIENTE)
+  notas        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+  syncedAt     DateTime?
+
+  items        TrasladoItem[]
+
+  @@index([restaurantId])
+  @@index([fecha])
+}
+
+model TrasladoItem {
+  id          String   @id @default(uuid())
+  trasladoId  String
+  traslado    Traslado @relation(fields: [trasladoId], references: [id], onDelete: Cascade)
+  productoId  String
+  producto    Producto @relation(fields: [productoId], references: [id])
+
+  cantidad    Float
+
+  @@index([trasladoId])
+}
+
+// ─── CAJA ────────────────────────────────────────────────────────────────────
+
+enum EstadoCaja {
+  ABIERTA
+  CERRADA
+}
+
+enum TipoMovimientoCaja {
+  ENTRADA
+  SALIDA
+}
+
+model SesionCaja {
+  id           String     @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  // Responsable (empleado que abre la caja)
+  responsableId   String
+  responsable     Empleado  @relation(fields: [responsableId], references: [id])
+
+  // Apertura
+  fechaApertura   DateTime  @default(now())
+  montoInicial    Float     @default(0)
+  notasApertura   String?
+
+  // Cierre
+  estado             EstadoCaja @default(ABIERTA)
+  fechaCierre        DateTime?
+  montoContado       Float?     // efectivo contado físicamente al cerrar
+  totalVentasEfectivo Float?
+  totalVentasTarjeta  Float?
+  totalVentasSinpe    Float?
+  totalVentasOtros    Float?
+  totalVentas         Float?
+  diferencia          Float?    // montoContado - (montoInicial + totalVentasEfectivo)
+  notasCierre        String?
+
+  movimientos  MovimientoCaja[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([restaurantId])
+  @@index([estado])
+}
+
+model MovimientoCaja {
+  id           String             @id @default(uuid())
+  sesionCajaId String
+  sesionCaja   SesionCaja         @relation(fields: [sesionCajaId], references: [id], onDelete: Cascade)
+
+  tipo        TipoMovimientoCaja
+  monto       Float
+  descripcion String?
+
+  createdAt DateTime @default(now())
+
+  @@index([sesionCajaId])
+}
+
+// ─── HISTORIAL DE WORKFLOWS ─────────────────────────────────────────────────
+
+model GeneratedWorkflow {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  version       Int  @default(1)
+  workflowJson  Json
+  metadata      Json?
+  deployedAt    DateTime?
+  deployedToUrl String?
+  n8nWorkflowId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([restaurantId])
+}
+
+// ─── POS: PEDIDOS ────────────────────────────────────────────────────────────
+
+enum CanalPedido {
+  MESA
+  DELIVERY
+  TOGO
+}
+
+enum EstadoPedido {
+  RECIBIDO
+  EN_COCINA
+  LISTO_BARRA
+  EN_CAMINO
+  SERVIDO
+  CUENTA_PEDIDA
+  ENTREGADO
+  PAGADO
+  CANCELADO
+}
+
+enum EstadoPedidoItem {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+}
+
+enum MetodoPago {
+  EFECTIVO
+  TARJETA
+  SINPE
+  MIXTO
+}
+
+model Cliente {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre    String
+  telefono  String
+  email     String?
+  direccion String?
+  notas     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pedidos Pedido[]
+
+  @@unique([restaurantId, telefono])
+  @@index([restaurantId])
+}
+
+model ZonaDelivery {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre     String
+  costoEnvio Decimal  @default(0) @db.Decimal(10, 2)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  pedidos Pedido[]
+
+  @@index([restaurantId])
+}
+
+model Repartidor {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre    String
+  telefono  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pedidos Pedido[]
+
+  @@index([restaurantId])
+}
+
+// Grupos de modificadores por ítem — define obligatoriedad y límites de selección
+model MenuExtraGroup {
+  id         String   @id @default(cuid())
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  nombre     String
+  minSelects Int      @default(0) // 0 = opcional, 1+ = obligatorio
+  maxSelects Int      @default(1) // 1 = radio (uno solo), 2+ = checkbox múltiple
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  extras MenuExtra[]
+
+  @@index([menuItemId])
+}
+
+model Pedido {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  folio  Int
+  canal  CanalPedido
+  estado EstadoPedido @default(RECIBIDO)
+
+  // Relaciones opcionales según canal
+  tableId      String?
+  table        RestaurantTable? @relation(fields: [tableId], references: [id])
+  clienteId    String?
+  cliente      Cliente?         @relation(fields: [clienteId], references: [id])
+  repartidorId String?
+  repartidor   Repartidor?      @relation(fields: [repartidorId], references: [id])
+  zonaId       String?
+  zona         ZonaDelivery?    @relation(fields: [zonaId], references: [id])
+
+  costoEnvio   Decimal?  @db.Decimal(10, 2) // snapshot de zona al crear
+  horaRecogida DateTime?                     // solo TOGO
+
+  subtotal   Decimal @db.Decimal(10, 2)
+  descuento  Decimal @default(0) @db.Decimal(10, 2)
+  impuesto   Decimal @default(0) @db.Decimal(10, 2)
+  total      Decimal @db.Decimal(10, 2)
+
+  metodoPago  MetodoPago?
+  montoPagado Decimal?   @db.Decimal(10, 2)
+  cambio      Decimal?   @db.Decimal(10, 2)
+  pagadoEn    DateTime?
+
+  // Desglose para pago mixto
+  montoEfectivo Decimal? @db.Decimal(10, 2)
+  montoTarjeta  Decimal? @db.Decimal(10, 2)
+  montoSinpe    Decimal? @db.Decimal(10, 2)
+
+  // Comprobantes de pago (últimos 4 dígitos o código de confirmación)
+  comprobante        String?  // TARJETA o SINPE (método único)
+  comprobanteTarjeta String?  // MIXTO — referencia tarjeta
+  comprobanteSinpe   String?  // MIXTO — código SINPE
+
+  notas     String?
+
+  // Timestamps de transición de estado (tracking de tiempos de preparación)
+  cocinaEn    DateTime?   // cuando pasó a EN_COCINA
+  empacandoEn DateTime?   // cuando pasó a LISTO_BARRA
+  enCaminoEn  DateTime?   // cuando pasó a EN_CAMINO (delivery)
+  entregadoEn DateTime?   // cuando fue SERVIDO o ENTREGADO
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items     PedidoItem[]
+  estadoLog PedidoEstadoLog[]   // historial completo de cambios de estado
+
+  @@unique([restaurantId, folio])
+  @@index([restaurantId])
+  @@index([estado])
+  @@index([canal])
+  @@index([createdAt])
+}
+
+// Registro inmutable de cada transición de estado de un pedido
+model PedidoEstadoLog {
+  id        String       @id @default(cuid())
+  pedidoId  String
+  pedido    Pedido       @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  estado    EstadoPedido             // estado al que llegó
+  timestamp DateTime     @default(now())  // momento exacto de la transición
+
+  @@index([pedidoId])
+  @@index([timestamp])
+}
+
+model PedidoItem {
+  id       String @id @default(cuid())
+  pedidoId String
+  pedido   Pedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+
+  nombre   String           // snapshot del nombre al momento del pedido
+  precio   Decimal          @db.Decimal(10, 2) // snapshot del precio
+  cantidad Int
+  subtotal Decimal          @db.Decimal(10, 2)
+  estado   EstadoPedidoItem @default(PENDIENTE)
+  notas    String?
+
+  extras PedidoItemExtra[]
+
+  @@index([pedidoId])
+  @@index([menuItemId])
+}
+
+model PedidoItemExtra {
+  id           String     @id @default(cuid())
+  pedidoItemId String
+  pedidoItem   PedidoItem @relation(fields: [pedidoItemId], references: [id], onDelete: Cascade)
+
+  menuExtraId         String?
+  menuExtra           MenuExtra?         @relation(fields: [menuExtraId], references: [id])
+
+  modificadorOpcionId String?
+  modificadorOpcion   ModificadorOpcion? @relation(fields: [modificadorOpcionId], references: [id])
+
+  nombre String  // snapshot
+  precio Decimal @db.Decimal(10, 2) // snapshot
+
+  @@index([pedidoItemId])
+}
+
+// ─── TIENDA ONLINE ───────────────────────────────────────────────────────────
+
+model TiendaConfig {
+  id           String     @id @default(uuid())
+  restaurantId String     @unique
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  enabled           Boolean  @default(false)
+  colorPrimario     String   @default("#f97316")
+  mensajeBienvenida String?
+  aceptaDelivery    Boolean  @default(true)
+  aceptaTogo        Boolean  @default(true)
+
+  // Zona de delivery
+  lat               Float?
+  lng               Float?
+  radioDeliveryKm   Float    @default(5)
+
+  // Apariencia
+  modoOscuro        Boolean  @default(false)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// ─── FICHAS TÉCNICAS (Recetas) ────────────────────────────────────────────────
+
+model FichaTecnica {
+  id           String      @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre             String
+  descripcion        String?
+  categoria          String?   // "sushi", "salsas", "bases", "entradas", "postres"
+  departamentoId     String?
+  departamento       Departamento? @relation(fields: [departamentoId], references: [id])
+
+  rendimiento        Float    @default(1)        // cuántas porciones/unidades produce
+  unidadRendimiento  String   @default("porcion") // porcion, kg, litro, pieza, oz
+
+  // Costos calculados y guardados al crear/editar (snapshot)
+  costoTotal    Float   @default(0)  // suma de todos los ingredientes
+  costoPorcion  Float   @default(0)  // costoTotal / rendimiento
+
+  notas          String?
+  isActive       Boolean  @default(true)   // false = pausado temporalmente para venta
+  esPreparacion  Boolean  @default(false)  // true = uso interno (base/prep), no se vincula a tienda
+  // Enlace opcional a ítem del menú (one-to-one)
+  menuItemId String?   @unique
+  menuItem   MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  // Enlace opcional a opción de modificador (one-to-one)
+  modificadorOpcionId String?           @unique
+  modificadorOpcion   ModificadorOpcion? @relation(fields: [modificadorOpcionId], references: [id], onDelete: SetNull)
+
+  ingredientes  FichaTecnicaIngrediente[]
+  subRecetas    FichaTecnicaSubReceta[]   @relation("FichaParent")
+  usadaEn       FichaTecnicaSubReceta[]   @relation("FichaHijo")
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([restaurantId])
+  @@index([departamentoId])
+}
+
+model FichaTecnicaSubReceta {
+  id             String       @id @default(uuid())
+  fichaTecnicaId String
+  fichaTecnica   FichaTecnica @relation("FichaParent", fields: [fichaTecnicaId], references: [id], onDelete: Cascade)
+  subRecetaId    String
+  subReceta      FichaTecnica @relation("FichaHijo", fields: [subRecetaId], references: [id])
+
+  cantidadPorciones Float    // cuántas porciones/unidades de la sub-receta usar
+  costoCalculado    Float    @default(0)  // cantidadPorciones × subReceta.costoPorcion
+  notas             String?
+
+  @@index([fichaTecnicaId])
+  @@index([subRecetaId])
+}
+
+model FichaTecnicaIngrediente {
+  id             String       @id @default(uuid())
+  fichaTecnicaId String
+  fichaTecnica   FichaTecnica @relation(fields: [fichaTecnicaId], references: [id], onDelete: Cascade)
+  productoId     String
+  producto       Producto     @relation(fields: [productoId], references: [id])
+
+  cantidadReceta  Float   // en unidadReceta (ej: 150 gramos, 4 oz)
+  unidadReceta    String  // unidad elegida en esta ficha (puede diferir de producto.unidadReceta)
+  factorReceta    Float?  // factor de conversión efectivo para esta línea (override del producto)
+  costoCalculado  Float   @default(0)  // (cantidadReceta × costoUltimo) / factorReceta
+  notas           String?
+
+  @@index([fichaTecnicaId])
+  @@index([productoId])
+}
+
+// ─── RRHH: RECURSOS HUMANOS & TIME ATTENDANCE ────────────────────────────────
+
+model Empleado {
+  id           String    @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre       String
+  apellido     String
+  documento    String              // DNI / Cédula
+  email        String?
+  telefono     String?
+  activo       Boolean   @default(true)
+  fechaIngreso DateTime  @default(now())
+  notas        String?
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+  syncedAt     DateTime?
+
+  pin          String?   // PIN de 4-6 dígitos para fichaje por código
+  puesto       String?   // Descripción del puesto (display)
+
+  tarifas      TarifaPago[]
+  registros    RegistroTiempo[]
+  lineasNomina CierreNominaEmpleado[]
+  horarios     HorarioEmpleado[]
+  sesionesCaja SesionCaja[]
+
+  @@index([restaurantId])
+  @@index([restaurantId, activo])
+}
+
+model RolEmpleado {
+  id           String    @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre       String              // Cajero, Cocinero, Mesero, Bartender…
+  descripcion  String?
+  activo       Boolean   @default(true)
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tarifas      TarifaPago[]
+  registros    RegistroTiempo[]
+
+  @@index([restaurantId])
+}
+
+enum TipoTarifa {
+  POR_HORA
+  FIJO_DIARIO
+  FIJO_SEMANAL
+  FIJO_MENSUAL
+}
+
+model TarifaPago {
+  id            String     @id @default(uuid())
+  restaurantId  String
+  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  empleadoId    String
+  empleado      Empleado    @relation(fields: [empleadoId], references: [id])
+  rolId         String
+  rol           RolEmpleado @relation(fields: [rolId], references: [id])
+
+  tipo          TipoTarifa  @default(POR_HORA)
+  monto         Decimal     @db.Decimal(12, 2)
+  moneda        String      @default("CRC")
+  vigenciaDesde DateTime    @default(now())
+  vigenciaHasta DateTime?   // null = vigente actualmente
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  registros     RegistroTiempo[]
+
+  @@index([empleadoId, vigenciaDesde])
+  @@index([restaurantId])
+}
+
+enum TipoRegistro {
+  ENTRADA
+  SALIDA
+  INICIO_DESCANSO
+  FIN_DESCANSO
+}
+
+model RegistroTiempo {
+  id             String       @id @default(uuid())
+  restaurantId   String
+  restaurant     Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  empleadoId     String
+  empleado       Empleado      @relation(fields: [empleadoId], references: [id])
+  departamentoId String
+  departamento   Departamento  @relation(fields: [departamentoId], references: [id])
+  rolId          String
+  rol            RolEmpleado   @relation(fields: [rolId], references: [id])
+  tarifaPagoId   String
+  tarifaPago     TarifaPago    @relation(fields: [tarifaPagoId], references: [id])
+
+  tipo           TipoRegistro
+  timestamp      DateTime      // Capturado localmente — honesto aunque haya sido offline
+  timestampLocal String        // ISO string original del dispositivo (auditoría)
+  deviceId       String?
+  observaciones  String?
+
+  syncedAt       DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  @@index([restaurantId, empleadoId, timestamp])
+  @@index([restaurantId, departamentoId, timestamp])
+  @@index([syncedAt])
+}
+
+enum EstadoCierre {
+  BORRADOR
+  APROBADO
+  PAGADO
+}
+
+model CierreNomina {
+  id           String       @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  desde        DateTime
+  hasta        DateTime
+  estado       EstadoCierre  @default(BORRADOR)
+  totalBruto   Decimal       @db.Decimal(14, 2)
+  notas        String?
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  lineas       CierreNominaEmpleado[]
+
+  @@index([restaurantId, desde])
+}
+
+model CierreNominaEmpleado {
+  id              String       @id @default(uuid())
+  cierreId        String
+  cierre          CierreNomina  @relation(fields: [cierreId], references: [id], onDelete: Cascade)
+  empleadoId      String
+  empleado        Empleado      @relation(fields: [empleadoId], references: [id])
+  departamentoId  String
+  departamento    Departamento  @relation(fields: [departamentoId], references: [id])
+
+  horasBrutas     Decimal      @db.Decimal(8, 2)   // Σ (SALIDA − ENTRADA) en horas
+  horasDescanso   Decimal      @db.Decimal(8, 2)   // Σ descansos en horas
+  horasNetas      Decimal      @db.Decimal(8, 2)   // brutas − descanso
+  tarifaAplicada  Decimal      @db.Decimal(12, 2)
+  tipoTarifa      TipoTarifa
+  totalBruto      Decimal      @db.Decimal(12, 2)
+
+  createdAt       DateTime     @default(now())
+
+  @@index([cierreId])
+  @@index([empleadoId])
+}
+
+model Horario {
+  id           String     @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation("HorariosRestaurant", fields: [restaurantId], references: [id], onDelete: Cascade)
+  nombre       String
+  descripcion  String?
+  color        String     @default("#6366f1")
+  activo       Boolean    @default(true)
+  dias         Int[]
+  horaEntrada  String     @default("08:00")
+  horaSalida   String     @default("17:00")
+  toleranciaMin Int       @default(5)
+  horasOrdinarias Float   @default(8)
+  asignaciones HorarioEmpleado[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  @@index([restaurantId])
+}
+
+model HorarioEmpleado {
+  id         String   @id @default(uuid())
+  horarioId  String
+  horario    Horario  @relation(fields: [horarioId], references: [id], onDelete: Cascade)
+  empleadoId String
+  empleado   Empleado @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  desde      DateTime
+  hasta      DateTime?
+  @@unique([horarioId, empleadoId])
+  @@index([horarioId])
+  @@index([empleadoId])
+}
+
+// ─── MODIFICADORES (nuevo sistema de grupos) ─────────────────────────────────
+
+// Grupo de modificadores global (nivel restaurante)
+model ModificadorGrupo {
+  id           String     @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  nombre      String
+  descripcion String?
+  minSelects  Int      @default(0) // 0 = opcional, 1+ = obligatorio
+  maxSelects  Int      @default(1) // 1 = radio, 2+ = múltiple, 0 = ilimitado
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  opciones   ModificadorOpcion[]
+  itemGrupos MenuItemModificadorGrupo[]
+
+  @@index([restaurantId])
+}
+
+// Opción individual dentro de un grupo
+model ModificadorOpcion {
+  id      String           @id @default(uuid())
+  grupoId String
+  grupo   ModificadorGrupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  nombre    String
+  precio    Decimal  @default(0) @db.Decimal(10, 2)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pedidoItemExtras PedidoItemExtra[]
+  fichaTecnica     FichaTecnica?
+
+  @@index([grupoId])
+}
+
+// Asignación de grupos a ítems del menú
+model MenuItemModificadorGrupo {
+  id         String           @id @default(uuid())
+  menuItemId String
+  menuItem   MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  grupoId    String
+  grupo      ModificadorGrupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  sortOrder  Int              @default(0)
+
+  @@unique([menuItemId, grupoId])
+  @@index([menuItemId])
+  @@index([grupoId])
+}
